@@ -1,4 +1,5 @@
 import { SystemPermissionFlag } from 'twenty-shared/constants';
+import { type FeatureFlagKey } from 'twenty-shared/types';
 
 import { PermissionsExceptionCode } from 'src/engine/permissions/permissions.exception';
 import { type UniversalFlatRole } from 'src/engine/workspace-manager/workspace-migration/universal-flat-entity/types/universal-flat-role.type';
@@ -73,6 +74,35 @@ const buildCreationArgs = (permissionFlagUniversalIdentifier: string) => ({
   },
 });
 
+const buildDeletionArgs = (callerApplicationUniversalIdentifier: string) => {
+  const creationArgs = buildCreationArgs(
+    SystemPermissionFlag.CREATE_CALENDAR_EVENT_TOOL,
+  );
+  const { flatEntityToValidate, buildOptions } = creationArgs;
+
+  return {
+    ...creationArgs,
+    additionalCacheDataMaps: {
+      featureFlagsMap: {} as Record<FeatureFlagKey, boolean>,
+      billingEntitlements: {},
+    },
+    workspaceId: 'workspace',
+    remainingFlatEntityMapsToValidate: { byUniversalIdentifier: {} },
+    optimisticFlatEntityMapsAndRelatedFlatEntityMaps: {
+      ...creationArgs.optimisticFlatEntityMapsAndRelatedFlatEntityMaps,
+      flatRolePermissionFlagMaps: {
+        byUniversalIdentifier: {
+          [flatEntityToValidate.universalIdentifier]: flatEntityToValidate,
+        },
+      },
+    },
+    buildOptions: {
+      ...buildOptions,
+      applicationUniversalIdentifier: callerApplicationUniversalIdentifier,
+    },
+  };
+};
+
 describe('FlatRolePermissionFlagValidatorService', () => {
   const validator = new FlatRolePermissionFlagValidatorService();
 
@@ -100,5 +130,23 @@ describe('FlatRolePermissionFlagValidatorService', () => {
     expect(errors[0].message).toBe(
       `Permission flag ${UNKNOWN_PERMISSION_FLAG_UNIVERSAL_IDENTIFIER} not found in this workspace`,
     );
+  });
+
+  it('lets an application delete a permission flag of its own role', () => {
+    const { errors } = validator.validateFlatRolePermissionFlagDeletion(
+      buildDeletionArgs(APPLICATION_UNIVERSAL_IDENTIFIER),
+    );
+
+    expect(errors).toEqual([]);
+  });
+
+  it('refuses to delete a permission flag of a role owned by another application', () => {
+    const { errors } = validator.validateFlatRolePermissionFlagDeletion(
+      buildDeletionArgs('workspace-custom-app'),
+    );
+
+    expect(errors.map(({ code }) => code)).toEqual([
+      PermissionsExceptionCode.ROLE_BELONGS_TO_ANOTHER_APPLICATION,
+    ]);
   });
 });

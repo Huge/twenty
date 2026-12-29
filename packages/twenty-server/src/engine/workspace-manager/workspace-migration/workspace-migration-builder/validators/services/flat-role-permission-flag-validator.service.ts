@@ -265,6 +265,13 @@ export class FlatRolePermissionFlagValidatorService {
 
       if (isDefined(referencedRole)) {
         validationResult.errors.push(
+          ...validateRoleBelongsToCallerApplication({
+            referencedRole,
+            buildOptions,
+          }),
+        );
+
+        validationResult.errors.push(
           ...getRoleNotEditableErrors({
             flatRole: referencedRole,
             buildOptions,
